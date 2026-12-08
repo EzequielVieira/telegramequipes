@@ -1,0 +1,179 @@
+{% extends "layout/page_without_tabs.html.twig" %}
+
+{% set title = 'Telegram por Equipe' %}
+{% set menu = ['config', 'plugin'] %}
+
+{% macro action_button(url, action, id, label, icon, confirm = '') %}
+    <form method="post" action="{{ url }}" class="d-inline"
+          {% if confirm %}onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ confirm }}"{% endif %}>
+        <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="id" value="{{ id }}">
+        <button type="submit" name="action" value="{{ action }}" class="btn btn-sm btn-ghost-secondary">
+            <i class="ti {{ icon }} me-1"></i>{{ label }}
+        </button>
+    </form>
+{% endmacro %}
+
+{% block content_title %}{{ title }}{% endblock %}
+
+{% block content_body %}
+    <div class="card mb-3">
+        <div class="card-header"><h2 class="card-title">1. Bot</h2></div>
+        <div class="card-body">
+            <form method="post" action="{{ url }}" class="row g-2 align-items-end" autocomplete="off">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                <div class="col-md-8">
+                    <label class="form-label" for="te-token">Token do bot</label>
+                    <input type="password" id="te-token" name="token" class="form-control" required autocomplete="new-password"
+                           placeholder="{{ has_token ? 'Token salvo. Preencha só para trocar.' : 'Token fornecido pelo @BotFather' }}">
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" name="action" value="bot" class="btn btn-primary">Conectar</button>
+                </div>
+            </form>
+            <p class="mt-2 mb-0 text-secondary">
+                {% if has_token %}
+                    Conectado a <strong>@{{ bot_name }}</strong>.
+                {% else %}
+                    No Telegram, converse com o <strong>@BotFather</strong>, envie <code>/newbot</code> e cole aqui o token. Use um bot só para o GLPI.
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><h2 class="card-title">2. Grupos do Telegram</h2></div>
+        {% if chats is not empty %}
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead><tr><th>Grupo</th><th>ID</th><th class="w-1"></th></tr></thead>
+                    <tbody>
+                    {% for chat in chats %}
+                        <tr>
+                            <td>{{ chat.name }}</td>
+                            <td><code>{{ chat.chat_id }}</code></td>
+                            <td class="text-nowrap">
+                                {{ _self.action_button(url, 'test_chat', chat.id, 'Testar', 'ti-send') }}
+                                {{ _self.action_button(url, 'remove_chat', chat.id, 'Remover', 'ti-trash', 'Remover "' ~ chat.name ~ '" e os vínculos dele?') }}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+        <div class="card-body">
+            <p class="text-secondary">Adicione o bot a cada grupo no Telegram e depois clique em <strong>Buscar grupos</strong>.</p>
+            <div class="d-flex flex-wrap gap-3 align-items-end">
+                <form method="post" action="{{ url }}">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" name="action" value="find_chats" class="btn btn-primary" {{ has_token ? '' : 'disabled' }}>
+                        <i class="ti ti-search me-1"></i>Buscar grupos
+                    </button>
+                </form>
+                <form method="post" action="{{ url }}" class="d-flex gap-2">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                    <input type="text" name="chat_id" class="form-control" required aria-label="ID do grupo" placeholder="ou informe o ID do grupo">
+                    <button type="submit" name="action" value="add_chat" class="btn btn-outline-secondary" {{ has_token ? '' : 'disabled' }}>Adicionar</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><h2 class="card-title">3. Qual equipe avisa em qual grupo</h2></div>
+        {% if routes is not empty %}
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead><tr><th>Chamado atribuído ao grupo (GLPI)</th><th>Avisa no grupo (Telegram)</th><th class="w-1"></th></tr></thead>
+                    <tbody>
+                    {% for route in routes %}
+                        <tr>
+                            <td>{{ route.group_name }}</td>
+                            <td>{{ route.chat_name }}</td>
+                            <td>{{ _self.action_button(url, 'remove_route', route.id, 'Remover', 'ti-trash') }}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+        <div class="card-body">
+            {% if chats is empty %}
+                <p class="mb-0 text-secondary">Cadastre primeiro um grupo do Telegram.</p>
+            {% else %}
+                <form method="post" action="{{ url }}" class="row g-2 align-items-end">
+                    <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                    <div class="col-md-5">
+                        <label class="form-label">Grupo do GLPI</label>
+                        {{ 'Group'|itemtype_dropdown({name: 'groups_id', condition: {is_assign: 1}, comments: false, addicon: false, width: '100%'}) }}
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label" for="te-chat">Grupo do Telegram</label>
+                        <select id="te-chat" name="chats_id" class="form-select" required>
+                            <option value="">-----</option>
+                            {% for chat in chats %}<option value="{{ chat.id }}">{{ chat.name }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <button type="submit" name="action" value="add_route" class="btn btn-primary">Vincular</button>
+                    </div>
+                </form>
+                <p class="mt-2 mb-0 text-secondary">Chamado sem grupo atribuído, ou com um grupo fora desta lista, não gera aviso.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><h2 class="card-title">4. Mensagem</h2></div>
+        <div class="card-body">
+            <form method="post" action="{{ url }}">
+                <input type="hidden" name="_glpi_csrf_token" value="{{ csrf_token() }}">
+                <label class="form-check">
+                    <input type="checkbox" name="with_content" value="1" class="form-check-input" {{ with_content ? 'checked' : '' }}>
+                    <span class="form-check-label">Incluir a descrição do chamado</span>
+                </label>
+                <label class="form-check">
+                    <input type="checkbox" name="on_late_assign" value="1" class="form-check-input" {{ on_late_assign ? 'checked' : '' }}>
+                    <span class="form-check-label">Avisar também quando o grupo for atribuído depois da abertura</span>
+                </label>
+                <button type="submit" name="action" value="options" class="btn btn-primary">Salvar</button>
+            </form>
+            <p class="mt-3 mb-0 text-secondary">
+                Os links usam o endereço <code>{{ glpi_url }}</code>, definido em Configurar > Geral.
+                {% if not has_mobile %}O plugin Técnico Móvel não está ativo, então a mensagem leva só o link do GLPI.{% endif %}
+            </p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header"><h2 class="card-title">Últimos avisos</h2></div>
+        {% if messages is empty %}
+            <div class="card-body text-secondary">Nenhum aviso até agora.</div>
+        {% else %}
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead><tr><th>Chamado</th><th>Grupo do Telegram</th><th>Criado em</th><th>Situação</th><th class="w-1"></th></tr></thead>
+                    <tbody>
+                    {% for message in messages %}
+                        <tr>
+                            <td><a href="{{ path('/front/ticket.form.php', {id: message.tickets_id}) }}">#{{ message.tickets_id }}</a></td>
+                            <td>{{ message.chat_name }}</td>
+                            <td>{{ message.date_creation|formatted_datetime }}</td>
+                            <td>
+                                {% if message.status == 1 %}
+                                    <span class="badge bg-green-lt">Enviado</span>
+                                {% else %}
+                                    <span class="badge {{ message.status == 2 ? 'bg-red-lt' : 'bg-yellow-lt' }}">{{ message.status == 2 ? 'Falhou' : 'Na fila' }}</span>
+                                    {% if message.error %}<div class="small text-secondary">{{ message.error }}</div>{% endif %}
+                                {% endif %}
+                            </td>
+                            <td>{% if message.status != 1 %}{{ _self.action_button(url, 'retry', message.id, 'Tentar agora', 'ti-refresh') }}{% endif %}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}
